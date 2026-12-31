@@ -1,8 +1,8 @@
 {
   "name": "DeleteMyMedia",
-  "description": "Delete my messages in a DM",
+  "description": "يمسح رسائلك (ميديا أو كلمة) في خاص شخص تحدده",
   "authors": [{ "name": "You", "id": "0" }],
   "main": "index.js",
-  "hash": "2",
+  "hash": "4",
   "vendetta": { "icon": "ic_message_delete" }
 }
