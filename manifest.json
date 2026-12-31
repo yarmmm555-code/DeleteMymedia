@@ -3,6 +3,6 @@
   "description": "يمسح رسائلك (ميديا أو كلمة) في خاص شخص تحدده",
   "authors": [{ "name": "You", "id": "0" }],
   "main": "index.js",
-  "hash": "4",
+  "hash": "5",
   "vendetta": { "icon": "ic_message_delete" }
 }
