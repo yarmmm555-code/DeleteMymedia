@@ -60,7 +60,7 @@
 
     async function start() {
         if (running) return toast("شغال من قبل");
-        API = findByProps("get", "post", "put", "patch", "del");
+        API = null;
         channel = findByStoreName("ChannelStore").getDMFromUserId((storage.userId || "").trim());
         const me = findByStoreName("UserStore").getCurrentUser().id;
         const word = normalize((storage.word || "").trim());
@@ -74,6 +74,23 @@
         update();
         let before;
         try {
+            // يجرب أكثر من مكان لأن اسمه يختلف بين إصدارات ديسكورد
+            const candidates = [
+                () => findByProps("HTTP")?.HTTP,
+                () => findByProps("getAPIBaseURL", "get"),
+                () => findByProps("get", "post", "put", "patch", "del")
+            ];
+            let lastError = new Error("ما لقيت وحدة الطلبات");
+            for (const pick of candidates) {
+                const c = pick();
+                if (!c?.get || !c?.del) continue;
+                try {
+                    await c.get({ url: `/channels/${channel}/messages?limit=1` });
+                    API = c;
+                    break;
+                } catch (e) { lastError = e; }
+            }
+            if (!API) throw lastError;
             while (running) {
                 const res = await request(() => API.get({
                     url: `/channels/${channel}/messages?limit=100${before ? `&before=${before}` : ""}`
