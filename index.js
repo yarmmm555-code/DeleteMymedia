@@ -20,26 +20,48 @@
         }
     }
 
-    async function remove(API, channel, ids) {
+    let items = [], channel, API, refresh = () => {};
+    const update = () => refresh();
+    const fmt = t => {
+        const d = new Date(t), p = n => String(n).padStart(2, "0");
+        return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} - ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+
+    async function remove() {
         if (running) return toast("شغال من قبل");
         running = true;
-        let done = 0;
-        for (const id of ids) {
+        for (const item of items) {
             if (!running) break;
+            if (item.status === "deleted") continue;
             try {
-                await request(() => API.del({ url: `/channels/${channel}/messages/${id}` }));
-                if (running) done++;
-            } catch {}
+                await request(() => API.del({ url: `/channels/${channel}/messages/${item.id}` }));
+                if (!running) break;
+                item.status = "deleted";
+            } catch (e) {
+                item.status = "failed";
+                item.error = `${e?.status ?? ""} ${e?.body?.message ?? e?.message ?? ""}`;
+            }
+            update();
             await sleep(1500);
         }
         running = false;
-        toast(`انمسحت ${done} من ${ids.length}`);
+        update();
+        toast("انتهى المسح");
+    }
+
+    function confirm() {
+        const left = items.filter(i => i.status !== "deleted").length;
+        if (!left) return toast("ابحث أول");
+        RN.Alert.alert("تأكيد المسح", `بيتمسح ${left} رسالة نهائياً.`, [
+            { text: "إلغاء", style: "cancel" },
+            { text: "امسح", style: "destructive", onPress: () => remove() }
+        ]);
     }
 
     async function start() {
         if (running) return toast("شغال من قبل");
-        const API = findByProps("getAPIBaseURL") ?? findByProps("get", "del", "patch");
-        const channel = findByStoreName("ChannelStore").getDMFromUserId((storage.userId || "").trim());
+        API = findByProps("get", "post", "put", "patch", "del");
+        channel = findByStoreName("ChannelStore").getDMFromUserId((storage.userId || "").trim());
         const me = findByStoreName("UserStore").getCurrentUser().id;
         const word = normalize((storage.word || "").trim());
         const media = storage.media ?? true;
@@ -48,7 +70,8 @@
 
         running = true;
         toast("جاري الفحص...");
-        const ids = [];
+        items = [];
+        update();
         let before;
         try {
             while (running) {
@@ -59,28 +82,40 @@
                 for (const m of list) {
                     if (m.author.id === me && [0, 19].includes(m.type) &&
                         ((media && hasMedia(m)) || (word && normalize(m.content).includes(word))))
-                        ids.push(m.id);
+                        items.push({ id: m.id, content: m.content, time: m.timestamp, files: m.attachments?.length ?? 0 });
                 }
                 if (list.length < 100) break;
                 before = list[list.length - 1].id;
                 await sleep(1000);
             }
-        } catch {
+        } catch (e) {
             running = false;
-            return toast("فشل الفحص");
+            return RN.Alert.alert("فشل الفحص", `${e?.status ?? ""} ${e?.body?.message ?? e?.message ?? e}`);
         }
-        if (!running) return toast("توقف الفحص");
+        const stopped = !running;
         running = false;
-
-        RN.Alert.alert("تأكيد المسح", `لقيت ${ids.length} رسالة. المسح نهائي.`, [
-            { text: "إلغاء", style: "cancel" },
-            { text: "امسح", style: "destructive", onPress: () => remove(API, channel, ids) }
-        ]);
+        update();
+        toast(stopped ? "توقف الفحص" : `لقيت ${items.length} رسالة`);
     }
 
     function Settings() {
         const h = React.createElement;
         const [media, setMedia] = React.useState(storage.media ?? true);
+        const [, setTick] = React.useState(0);
+        React.useEffect(() => {
+            refresh = () => setTick(t => t + 1);
+            return () => { refresh = () => {}; };
+        }, []);
+        const row = i => h(RN.View, {
+            key: i.id,
+            style: { borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8, borderColor: i.status ? "#da373c" : "#888" }
+        },
+            h(RN.Text, { style: { color: i.status === "deleted" ? "#da373c" : "#888", fontSize: 15 } },
+                i.content || `(مرفقات: ${i.files})`),
+            h(RN.Text, { style: { color: "#888", fontSize: 12, marginTop: 4 } }, fmt(i.time)),
+            i.status && h(RN.Text, { style: { color: "#da373c", fontSize: 13 } },
+                i.status === "deleted" ? "انحذف" : `فشل ${i.error}`)
+        );
         const text = { color: "#888", fontSize: 16, marginTop: 12 };
         const input = key => h(RN.TextInput, {
             defaultValue: storage[key] || "",
@@ -97,8 +132,11 @@
             h(RN.Text, { style: text }, "الكلمة (اختياري)"), input("word"),
             h(RN.Text, { style: text }, "امسح الصور والمقاطع والملفات"),
             h(RN.Switch, { value: media, onValueChange: v => { storage.media = v; setMedia(v); } }),
-            button("ابدأ المسح", "#5865f2", () => start()),
-            button("وقف المسح", "#da373c", () => { running = false; })
+            button("بحث", "#5865f2", () => start()),
+            button("امسح النتائج", "#da373c", confirm),
+            button("وقف", "#4e5058", () => { running = false; }),
+            items.map(row),
+            h(RN.View, { style: { height: 60 } })
         );
     }
 
