@@ -1,0 +1,7 @@
+{
+  "name": "DeleteMyMedia",
+  "description": "يمسح رسائلك (ميديا أو كلمة) في خاص شخص تحدده",
+  "authors": [{ "name": "You", "id": "0" }],
+  "main": "index.js",
+  "hash": "1",
+  "vendetta": { "icon": "ic_message_delete" }
